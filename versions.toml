@@ -21,13 +21,13 @@ upstream = "20261110"
 eol      = false
 
 [python."3.14"]
-version  = "3.14.10"
-upstream = "20261110"
+version  = "3.14.11"
+upstream = "20261211"
 eol      = false
 
 [python."3.15"]
-version  = "3.15.2"
-upstream = "20261110"
+version  = "3.15.3"
+upstream = "20261211"
 eol      = false
 
 # Node.js, one entry per supported major (an LTS line). `version` is the
@@ -35,9 +35,9 @@ eol      = false
 # `node-<version>` builds and publishes it for x86_64 and aarch64.
 
 [node."24"]
-version = "24.22.3"
+version = "24.24.0"
 eol     = false
 
 [node."26"]
-version = "26.13.1"
+version = "26.15.0"
 eol     = false
