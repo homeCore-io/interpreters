@@ -41,3 +41,12 @@ eol     = false
 [node."26"]
 version = "26.13.1"
 eol     = false
+
+# Engines: programs a plugin starts beside itself on its runtime. Zigbee2MQTT,
+# one entry per major (the series a plugin build names), from the `zigbee2mqtt`
+# package on npm. Tagging `zigbee2mqtt-<version>` builds and publishes it for
+# x86_64 and aarch64; the check opens a pull request for each new release.
+
+[zigbee2mqtt."2"]
+version = "2.14.4"
+eol     = false

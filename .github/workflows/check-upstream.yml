@@ -1,13 +1,15 @@
 name: Check upstream for new patches
 
-# Once a week, compare versions.toml with python-build-standalone's latest
-# release and nodejs.org's releases, and open a pull request when a supported
-# Python minor or Node.js major has a newer patch.
+# Once a day, compare versions.toml with python-build-standalone's latest
+# release, nodejs.org's releases and the zigbee2mqtt package on npm, and open a
+# pull request when a supported Python minor, Node.js major or Zigbee2MQTT
+# major has a newer release. Daily because Zigbee2MQTT ships on the first of
+# the month with fixes days after, and a house should not wait a week for one.
 # Merging it changes nothing anyone runs; tagging each listed version releases
 # it, and houses then see it in Updates.
 on:
   schedule:
-    - cron: '17 6 * * 1'
+    - cron: '17 6 * * *'
   workflow_dispatch:
 
 permissions:
