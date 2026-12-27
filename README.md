@@ -89,3 +89,14 @@ It needs curl, tar, zstd and sha256sum.
 The scripts here are MIT or Apache 2.0, at your option. The interpreters are
 Python, under the [PSF license](https://docs.python.org/3/license.html), built
 by python-build-standalone; each archive keeps Python's license files.
+
+## Engines
+
+An engine is a program a plugin starts beside itself on its runtime, delivered
+the way an interpreter is. `build-zigbee2mqtt.sh` packages a Zigbee2MQTT
+release from npm for the Zigbee plugin's built-in mode: its dependencies
+installed without running install scripts, the serial port addon's prebuilt
+binary for one CPU, and a start check with no adapter. `versions.toml` lists
+one version per Zigbee2MQTT major; tagging `zigbee2mqtt-<version>` builds it
+for x86_64 and aarch64 and asks the registry to list it under `engines`. The
+daily check opens a pull request when npm has a newer release.

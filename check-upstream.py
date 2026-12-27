@@ -92,6 +92,44 @@ def check_node(current, write_text):
     return changes, write_text
 
 
+NPM_ZIGBEE2MQTT = "https://registry.npmjs.org/zigbee2mqtt"
+
+
+def check_zigbee2mqtt(current, write_text):
+    """Zigbee2MQTT majors with a newer release on npm: [(major, old, new)], and the text."""
+    req = urllib.request.Request(NPM_ZIGBEE2MQTT, headers={"Accept": "application/vnd.npm.install-v1+json"})
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        versions = json.load(resp).get("versions", {})
+    newest = {}
+    for version in versions:
+        # Final releases only: no -dev or -rc builds.
+        if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+            continue
+        major = version.split(".")[0]
+        if major not in newest or as_tuple(version) > as_tuple(newest[major]):
+            newest[major] = version
+    changes = []
+    for major, entry in current.items():
+        new = newest.get(major)
+        if new and as_tuple(new) > as_tuple(entry["version"]):
+            changes.append((major, entry["version"], new))
+            print(f"zigbee2mqtt {major}: {entry['version']} -> {new}")
+        else:
+            print(f"zigbee2mqtt {major}: {entry['version']} is current")
+    newer_majors = sorted(m for m in newest if int(m) > max(int(c) for c in current)) if current else []
+    for major in newer_majors:
+        print(f"zigbee2mqtt {major}: npm has it ({newest[major]}); it is a new series, added here "
+              "once the Zigbee plugin is built for it")
+    for major, old, new in changes:
+        section = re.compile(
+            rf'(\[zigbee2mqtt\."{re.escape(major)}"\][^\[]*?version\s*=\s*)"{re.escape(old)}"'
+        )
+        write_text, n = section.subn(rf'\g<1>"{new}"', write_text)
+        if n != 1:
+            sys.exit(f"could not find the zigbee2mqtt {major} entry to update in versions.toml")
+    return changes, write_text
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--arch", default="x86_64")
@@ -125,10 +163,11 @@ def main():
 
     text = open(VERSIONS).read()
     node_changes, text_after_node = check_node(listed.get("node", {}), text)
-    if not (changes or node_changes) or not args.write:
+    z2m_changes, text_after_engines = check_zigbee2mqtt(listed.get("zigbee2mqtt", {}), text_after_node)
+    if not (changes or node_changes or z2m_changes) or not args.write:
         return
 
-    text = text_after_node
+    text = text_after_engines
     for minor, old, new in changes:
         section = re.compile(
             rf'(\[python\."{re.escape(minor)}"\][^\[]*?version\s*=\s*)"{re.escape(old)}"'
@@ -139,7 +178,8 @@ def main():
             sys.exit(f"could not find the {minor} entry to update in versions.toml")
     with open(VERSIONS, "w") as f:
         f.write(text)
-    tags = [f"python-{new}" for _, _, new in changes] + [f"node-{new}" for _, _, new in node_changes]
+    tags = [f"python-{new}" for _, _, new in changes] + [f"node-{new}" for _, _, new in node_changes] \
+        + [f"zigbee2mqtt-{new}" for _, _, new in z2m_changes]
     print("tags: " + " ".join(tags))
 
 

@@ -10,7 +10,7 @@ name: Release an interpreter
 # build's checks run the binary they ship.
 on:
   push:
-    tags: ['python-*', 'node-*']
+    tags: ['python-*', 'node-*', 'zigbee2mqtt-*']
   workflow_dispatch:
     inputs:
       tag:
@@ -29,6 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       kind: ${{ steps.which.outputs.kind }}
+      list: ${{ steps.which.outputs.list }}
       version: ${{ steps.which.outputs.version }}
       upstream: ${{ steps.which.outputs.upstream }}
       eol: ${{ steps.which.outputs.eol }}
@@ -51,7 +52,7 @@ jobs:
           kind, _, version = tag.partition("-")
           entries = tomllib.load(open("versions.toml", "rb")).get(kind)
           if not entries or not version:
-              sys.exit(f"::error::{tag} is not python-<version> or node-<version>")
+              sys.exit(f"::error::{tag} is not python-<version>, node-<version> or zigbee2mqtt-<version>")
           # Python is listed by minor (3.13), Node by major (24).
           series = ".".join(version.split(".")[: 2 if kind == "python" else 1])
           entry = entries.get(series)
@@ -61,6 +62,8 @@ jobs:
           runners = {"x86_64": "ubuntu-latest", "aarch64": "ubuntu-24.04-arm"}
           arches = ["x86_64"] if kind == "python" else ["x86_64", "aarch64"]
           print(f"kind={kind}")
+          # An engine goes into the registry's `engines`, not `interpreters`.
+          print(f"list={'engines' if kind == 'zigbee2mqtt' else 'interpreters'}")
           print(f"version={version}")
           print(f"upstream={entry.get('upstream', '')}")
           print(f"eol={'true' if entry.get('eol') else 'false'}")
@@ -80,11 +83,20 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # The Node the Zigbee plugin's package names, which is what runs it.
+      - uses: actions/setup-node@v7
+        if: env.KIND == 'zigbee2mqtt'
+        with:
+          node-version: 24
+
       - name: Build
         run: |
           set -euo pipefail
           if [ "$KIND" = python ]; then
             ./build-python.sh --version "$VERSION" --upstream "$UPSTREAM" --arch "$ARCH" --out dist
+          elif [ "$KIND" = zigbee2mqtt ]; then
+            # Starts it too, with no adapter: see the script.
+            ./build-zigbee2mqtt.sh --version "$VERSION" --arch "$ARCH" --out dist
           else
             ./build-node.sh --version "$VERSION" --arch "$ARCH" --out dist
           fi
@@ -139,6 +151,7 @@ jobs:
       VERSION: ${{ needs.which.outputs.version }}
       UPSTREAM: ${{ needs.which.outputs.upstream }}
       EOL: ${{ needs.which.outputs.eol }}
+      LIST: ${{ needs.which.outputs.list }}
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -150,7 +163,11 @@ jobs:
         run: |
           set -euo pipefail
           {
-            if [ "$KIND" = python ]; then
+            if [ "$KIND" = zigbee2mqtt ]; then
+              echo "Zigbee2MQTT ${VERSION} as a homeCore engine, linux: what the Zigbee plugin runs when homeCore runs Zigbee2MQTT itself."
+              echo
+              echo "The [zigbee2mqtt package from npm](https://www.npmjs.com/package/zigbee2mqtt/v/${VERSION}) with its dependencies, installed without running install scripts, with the serial port addon's prebuilt binary for each CPU. See [its release notes](https://github.com/Koenkk/zigbee2mqtt/releases/tag/${VERSION})."
+            elif [ "$KIND" = python ]; then
               echo "Python ${VERSION} for homeCore plugin runtimes, linux."
               echo
               echo "Built from python-build-standalone [${UPSTREAM}](https://github.com/astral-sh/python-build-standalone/releases/tag/${UPSTREAM}) (install_only_stripped), with the test suite, Tk, ensurepip and libpython removed."
@@ -184,7 +201,7 @@ jobs:
             . "$m"
             url="${{ github.server_url }}/${{ github.repository }}/releases/download/${{ github.ref_name }}/${file}"
             gh api "repos/${REGISTRY_REPO}/dispatches" \
-              -f event_type=publish-interpreter \
+              -f event_type="$([ "$LIST" = engines ] && echo publish-engine || echo publish-interpreter)" \
               -F "client_payload[kind]=${KIND}" \
               -F "client_payload[version]=${VERSION}" \
               -F "client_payload[abi]=${abi}" \
@@ -213,8 +230,8 @@ jobs:
             for m in dist/*.meta; do
               . "$m"
               found="$(printf '%s' "${body:-}" | jq -r --arg k "$KIND" --arg v "$VERSION" \
-                  --arg arch "$arch" --arg sha "$sha256" \
-                '[.interpreters[]? | select(.kind == $k and .version == $v and .arch == $arch and .sha256 == $sha)] | length' 2>/dev/null)"
+                  --arg arch "$arch" --arg sha "$sha256" --arg list "$LIST" \
+                '[.[$list][]? | select(.kind == $k and .version == $v and .arch == $arch and .sha256 == $sha)] | length' 2>/dev/null)"
               [ "${found:-0}" -ge 1 ] || missing="$missing $arch"
             done
             if [ -z "$missing" ]; then
