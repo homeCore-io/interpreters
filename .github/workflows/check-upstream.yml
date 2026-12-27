@@ -15,6 +15,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  issues: write
 
 jobs:
   check:
@@ -62,4 +63,16 @@ jobs:
             for t in $TAGS; do echo "git tag $t && git push origin $t"; done
             echo '```'
           } > body.md
-          gh pr create --title "Newer interpreter patches: $TAGS" --body-file body.md --base main --head "$branch"
+          if gh pr create --title "Newer interpreter patches: $TAGS" --body-file body.md --base main --head "$branch"; then
+            exit 0
+          fi
+          # The organization may not let Actions open pull requests. The branch
+          # is pushed either way, so say so in an issue: a new version nobody
+          # hears about is the failure this check exists to prevent.
+          {
+            echo "The pull request could not be opened by Actions; the change is on the branch \`$branch\`:"
+            echo "${{ github.server_url }}/${{ github.repository }}/compare/main...${branch}?expand=1"
+            echo
+            cat body.md
+          } > issue.md
+          gh issue create --title "Newer interpreter patches: $TAGS" --body-file issue.md
