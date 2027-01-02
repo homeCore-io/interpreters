@@ -48,5 +48,5 @@ eol     = false
 # x86_64 and aarch64; the check opens a pull request for each new release.
 
 [zigbee2mqtt."2"]
-version = "2.14.4"
+version = "2.15.0"
 eol     = false
